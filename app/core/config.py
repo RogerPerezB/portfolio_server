@@ -39,6 +39,12 @@ class Settings:
     POLL_START_HOUR: int = int(os.getenv("POLL_START_HOUR", "8"))  # Starts checking at 8:00 AM
     GARMIN_POLL_INTERVAL_MINUTES: int = int(os.getenv("GARMIN_POLL_INTERVAL_MINUTES", "30"))
 
+    # In-process scheduler. Turn it off on hosts that only give the app CPU during a request
+    # (Cloud Run); there, Cloud Scheduler calls POST /tasks/refresh instead.
+    RUN_SCHEDULER: bool = os.getenv("RUN_SCHEDULER", "true").lower() not in ("0", "false", "no")
+    # Shared secret for POST /tasks/refresh. Empty = the endpoint is disabled.
+    TASKS_TOKEN: str = os.getenv("TASKS_TOKEN", "")
+
     # CORS
     CORS_ORIGINS: Tuple[str, ...] = ("*",)
 

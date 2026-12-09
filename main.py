@@ -9,6 +9,7 @@ from app.core.config import settings
 from app.core.scheduler import scheduler, setup_scheduler
 from app.routers.garmin import router as garmin_router
 from app.routers.leetcode import router as leetcode_router
+from app.routers.tasks import router as tasks_router
 from app.services.garmin_service import garmin_service
 from app.services.leetcode_service import leetcode_service
 
@@ -30,9 +31,10 @@ async def lifespan(app: FastAPI):
     """
     logger.info(f"Starting {settings.PROJECT_NAME} v{settings.VERSION}...")
     
-    # 1. Initialize background jobs
-    setup_scheduler()
-    scheduler.start()
+    # 1. Initialize background jobs (off on Cloud Run, where Cloud Scheduler calls /tasks/refresh)
+    if settings.RUN_SCHEDULER:
+        setup_scheduler()
+        scheduler.start()
 
     # 2. Warm up caches asynchronously without blocking server start
     asyncio.create_task(leetcode_service.fetch_latest_submission())
@@ -41,8 +43,9 @@ async def lifespan(app: FastAPI):
     yield
 
     # 3. Graceful shutdown
-    logger.info("Shutting down background scheduler...")
-    scheduler.shutdown(wait=False)
+    if scheduler.running:
+        logger.info("Shutting down background scheduler...")
+        scheduler.shutdown(wait=False)
     logger.info("Application shutdown complete.")
 
 
@@ -65,6 +68,7 @@ app.add_middleware(
 # Mount Routers
 app.include_router(leetcode_router, prefix="/api/leetcode")
 app.include_router(garmin_router, prefix="/api/garmin")
+app.include_router(tasks_router, prefix="/tasks")
 
 
 @app.get("/health", tags=["System"])

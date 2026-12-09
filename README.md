@@ -97,5 +97,34 @@ Asleep / Vitals Idle    Polls Intervals.icu at :00 and :30 past the hour
 | `POST` | `/api/garmin/sync` | Manually triggers immediate Intervals.icu sync | JSON status |
 | `GET` | `/api/leetcode/latest`| Returns latest accepted LeetCode submission from JSON DB | `LeetCodeResponse` |
 | `POST` | `/api/leetcode/sync` | Manually triggers immediate LeetCode fetch | JSON status |
+| `POST` | `/tasks/refresh` | Runs the Garmin and LeetCode refreshes (needs the `X-Tasks-Token` header) | JSON status |
 | `GET` | `/health` | Container orchestration health check | Health object |
 | `GET` | `/docs` | Interactive Swagger / OpenAPI documentation | Swagger UI |
+
+---
+
+## Deploying on Google Cloud Run
+
+`deploy/gcp.sh` sets everything up and can be re-run for each new version:
+
+```bash
+gcloud auth login
+gcloud config set project YOUR_PROJECT_ID
+./deploy/gcp.sh
+```
+
+How it runs there:
+
+- **Cloud Run** (Montréal, `northamerica-northeast1`), scaled between 0 and 1 instance.
+- **Cloud Scheduler** calls `POST /tasks/refresh` every 10 minutes. That replaces the in-process APScheduler (`RUN_SCHEDULER=false`), since Cloud Run only gives the app CPU while it handles a request, and the regular calls keep an instance warm so visitors don't hit a cold start.
+- **Cloud Storage** holds `telemetry_db.json` (mounted at `/data`), so the last known state survives restarts.
+- **Secret Manager** holds the refresh token and the Intervals.icu key. To add or change the key:
+
+  ```bash
+  read -s KEY && printf %s "$KEY" | gcloud secrets create portfolio-intervals-api-key --data-file=-
+  ./deploy/gcp.sh
+  ```
+
+  (Use `gcloud secrets versions add portfolio-intervals-api-key --data-file=-` instead of `create` when the secret already exists.)
+
+Locally and with docker-compose nothing changes: the in-process scheduler stays on by default.
